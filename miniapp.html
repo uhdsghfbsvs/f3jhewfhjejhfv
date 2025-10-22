@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>SoundCloud Telegram MiniApp</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #181818; color: #fff; }
+    .container { padding: 16px; }
+    input[type="text"] {
+      width: 80%;
+      padding: 12px;
+      font-size: 16px;
+      border-radius: 6px;
+      border: none;
+      margin-right: 8px;
+    }
+    button {
+      background: #ff5500;
+      color: #fff;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .track-list { margin-top: 20px; }
+    .track { background: #222; border-radius: 8px; padding: 12px; margin-bottom: 12px; display: flex; align-items: center; }
+    .cover { width: 56px; height: 56px; border-radius: 6px; margin-right: 12px; object-fit: cover; }
+    .info { flex: 1; }
+    .title { font-weight: bold; font-size: 17px; }
+    .artist { color: #ccc; font-size: 15px; }
+    .download { background: #ff7700; color: #fff; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; }
+    .progress { margin-top: 10px; }
+  </style>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h2>SoundCloud Поиск</h2>
+    <form id="searchForm">
+      <input type="text" id="query" placeholder="Название трека или исполнитель" autocomplete="off" required>
+      <button type="submit">Поиск</button>
+    </form>
+    <div class="track-list" id="trackList"></div>
+    <div class="progress" id="progress"></div>
+  </div>
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    const searchForm = document.getElementById('searchForm');
+    const queryInput = document.getElementById('query');
+    const trackList = document.getElementById('trackList');
+    const progressDiv = document.getElementById('progress');
+
+    searchForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const query = queryInput.value.trim();
+      if (!query) return;
+      trackList.innerHTML = '<div>🔍 Поиск...</div>';
+      const resp = await fetch('/webapp_search?q=' + encodeURIComponent(query), { method: 'GET' });
+      const data = await resp.json();
+      if (!data.tracks.length) {
+        trackList.innerHTML = '<div>Треки не найдены 😢</div>';
+        return;
+      }
+      renderTracks(data.tracks);
+    };
+
+    function renderTracks(tracks) {
+      trackList.innerHTML = '';
+      tracks.forEach((track, idx) => {
+        const el = document.createElement('div');
+        el.className = 'track';
+        el.innerHTML = `
+          <img class="cover" src="${track.cover || 'https://via.placeholder.com/56?text=♪'}" alt="">
+          <div class="info">
+            <div class="title">${track.title}</div>
+            <div class="artist">${track.artist}</div>
+          </div>
+          <button class="download" data-url="${track.url}">Скачать</button>
+        `;
+        el.querySelector('.download').onclick = () => downloadTrack(track, idx);
+        trackList.appendChild(el);
+      });
+    }
+
+    async function downloadTrack(track, idx) {
+      progressDiv.innerHTML = `⏳ Скачивание: ${track.title} – ${track.artist}`;
+      const resp = await fetch('/webapp_download', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ url: track.url })
+      });
+      const data = await resp.json();
+      if (data.error) {
+        progressDiv.innerHTML = 'Ошибка: ' + data.error;
+        return;
+      }
+      progressDiv.innerHTML = `✅ <a href="${data.download_url}" target="_blank" style="color:#ff7700">Скачать MP3</a>`;
+      if (tg) tg.showPopup({message: "Трек готов! Можно скачать."});
+    }
+  </script>
+</body>
+</html>
